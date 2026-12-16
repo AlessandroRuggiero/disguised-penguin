@@ -135,7 +135,7 @@ func (s *Store) GetCliByName(name string) (*models.CLI, error) {
 	var configMountsStr string
 	var portMappingsStr string
 	var extraRunArgsStr sql.NullString
-	err := s.db.QueryRow(`SELECT id, name, container_name, config_mounts, port_mappings, extra_run_args, app FROM clis WHERE name = ?`, name).Scan(&cli.ID, &cli.Name, &cli.Image, &configMountsStr, &portMappingsStr, &extraRunArgsStr, &cli.App)
+	err := s.db.QueryRow(`SELECT id, name, container_name, config_mounts, port_mappings, extra_run_args, app, audio FROM clis WHERE name = ?`, name).Scan(&cli.ID, &cli.Name, &cli.Image, &configMountsStr, &portMappingsStr, &extraRunArgsStr, &cli.App, &cli.Audio)
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("CLI '%s' not found in database.\nSuggestion: Use 'dp list' to see available CLIs or 'dp install %s' to install it from the remote repository", name, name)
 	}
@@ -157,8 +157,8 @@ func (s *Store) GetCliByName(name string) (*models.CLI, error) {
 	return &cli, nil
 }
 
-func (s *Store) AddCLI(name, image string, app bool) error {
-	_, err := s.db.Exec(`INSERT INTO clis (name, container_name, config_mounts, port_mappings, app) VALUES (?, ?, ?, ?, ?)`, name, image, "{}", "{}", app)
+func (s *Store) AddCLI(name, image string, app, audio bool) error {
+	_, err := s.db.Exec(`INSERT INTO clis (name, container_name, config_mounts, port_mappings, app, audio) VALUES (?, ?, ?, ?, ?, ?)`, name, image, "{}", "{}", app, audio)
 	return err
 }
 
@@ -194,7 +194,7 @@ func (s *Store) InstallCLI(name string, pkg *models.RemotePackage) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`INSERT INTO clis (name, container_name, config_mounts, port_mappings, extra_run_args, app) VALUES (?, ?, ?, ?, ?, ?)`, name, pkg.Image, configMounts, portMappings, extraRunArgs, pkg.App)
+	_, err = s.db.Exec(`INSERT INTO clis (name, container_name, config_mounts, port_mappings, extra_run_args, app, audio) VALUES (?, ?, ?, ?, ?, ?, ?)`, name, pkg.Image, configMounts, portMappings, extraRunArgs, pkg.App, pkg.Audio)
 	return err
 }
 
@@ -204,7 +204,7 @@ func (s *Store) EraseDB() error {
 }
 
 func (s *Store) ListCLIs() ([]models.CLI, error) {
-	rows, err := s.db.Query(`SELECT name, container_name, alias, app FROM clis`)
+	rows, err := s.db.Query(`SELECT name, container_name, alias, app, audio FROM clis`)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query CLIs: %w", err)
 	}
@@ -213,11 +213,11 @@ func (s *Store) ListCLIs() ([]models.CLI, error) {
 	var clis []models.CLI
 	for rows.Next() {
 		var name, image string
-		var alias, app bool
-		if err := rows.Scan(&name, &image, &alias, &app); err != nil {
+		var alias, app, audio bool
+		if err := rows.Scan(&name, &image, &alias, &app, &audio); err != nil {
 			return nil, fmt.Errorf("failed to scan row: %w", err)
 		}
-		clis = append(clis, models.CLI{Name: name, Image: image, Alias: alias, App: app})
+		clis = append(clis, models.CLI{Name: name, Image: image, Alias: alias, App: app, Audio: audio})
 	}
 	return clis, nil
 }
@@ -330,7 +330,7 @@ func (s *Store) UpdateCLI(name string, pkg *models.RemotePackage) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`UPDATE clis SET container_name = ?, config_mounts = ?, port_mappings = ?, extra_run_args = ?, app = ? WHERE name = ?`, pkg.Image, configMounts, portMappings, extraRunArgs, pkg.App, name)
+	_, err = s.db.Exec(`UPDATE clis SET container_name = ?, config_mounts = ?, port_mappings = ?, extra_run_args = ?, app = ?, audio = ? WHERE name = ?`, pkg.Image, configMounts, portMappings, extraRunArgs, pkg.App, pkg.Audio, name)
 	return err
 }
 

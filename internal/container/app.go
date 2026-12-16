@@ -241,3 +241,20 @@ func CUDARunArgs(runtime Runtime, h AppHost) (args []string, warnings []string) 
 	}
 	return args, warnings
 }
+
+// AudioRunArgs shares the host's PulseAudio socket (pipewire-pulse on modern
+// desktops) with a graphical app, inside the private runtime dir AppRunArgs
+// mounts. The protocol has no per-client permissions, so this grants the
+// microphone as well as the speakers. A missing socket is only a warning: the
+// app still starts, without sound.
+func AudioRunArgs(h AppHost) (args []string, warnings []string) {
+	if h.RuntimeDir == "" {
+		return nil, []string{"XDG_RUNTIME_DIR is not set, so the app runs without audio"}
+	}
+	socket := filepath.Join(h.RuntimeDir, "pulse", "native")
+	if _, err := os.Stat(socket); err != nil {
+		return nil, []string{fmt.Sprintf("no PulseAudio socket at %s (is pipewire-pulse running?), so the app runs without audio", socket)}
+	}
+	target := "/run/user/" + h.UID + "/pulse/native"
+	return []string{"-v", socket + ":" + target, "-e", "PULSE_SERVER=unix:" + target}, nil
+}

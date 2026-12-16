@@ -52,8 +52,10 @@ func printConfigMounts(mounts map[string]models.ConfigMount) {
 	printKeyValueSection("Config mounts", view)
 }
 
-func printAppSection(app bool) {
-	if app {
+func printAppSection(app, audio bool) {
+	if app && audio {
+		fmt.Println("Graphical app: yes (gets your display, GPU and audio, microphone included)")
+	} else if app {
 		fmt.Println("Graphical app: yes (gets your display and GPU)")
 	} else {
 		fmt.Println("Graphical app: no")
@@ -80,7 +82,10 @@ var addCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		name := args[0]
 		image := args[1]
-		if err := store.AddCLI(name, image, addAppFlag); err != nil {
+		if addAudioFlag && !addAppFlag {
+			return fmt.Errorf("--audio only applies to graphical apps; add --app too")
+		}
+		if err := store.AddCLI(name, image, addAppFlag, addAudioFlag); err != nil {
 			return fmt.Errorf("failed to insert CLI into db: %w", err)
 		}
 		fmt.Printf("Successfully added CLI '%s' mapped to image '%s'\n", name, image)
@@ -196,7 +201,7 @@ var installCmd = &cobra.Command{
 		// at the pull, which is the first step that actually needs one.
 		runtime, runtimeErr := container.ResolveRuntime(containerRuntimeFlag)
 
-		accepted, err := confirmPackageAccess(runtime, name, "Continue with install?", pkgToInstall.App, pkgToInstall.ExtraRunArgs, installYesFlag)
+		accepted, err := confirmPackageAccess(runtime, name, "Continue with install?", pkgToInstall.App, pkgToInstall.App && pkgToInstall.Audio, pkgToInstall.ExtraRunArgs, installYesFlag)
 		if err != nil {
 			return err
 		}
@@ -221,7 +226,7 @@ var installCmd = &cobra.Command{
 		printConfigMounts(pkgToInstall.ConfigMounts)
 		printKeyValueSection("Port mappings", pkgToInstall.PortMappings)
 		printExtraRunArgsSection(pkgToInstall.ExtraRunArgs)
-		printAppSection(pkgToInstall.App)
+		printAppSection(pkgToInstall.App, pkgToInstall.Audio)
 
 		if err := store.InstallCLI(name, pkgToInstall); err != nil {
 			return fmt.Errorf("failed to insert CLI into db: %w", err)
@@ -244,6 +249,9 @@ var listCmd = &cobra.Command{
 			app := ""
 			if c.App {
 				app = ", graphical app"
+				if c.Audio {
+					app += " with audio"
+				}
 			}
 			fmt.Printf("- %s (image: %s%s)\n", c.Name, c.Image, app)
 		}
@@ -407,6 +415,13 @@ func updateOne(name string, runtime container.Runtime, assumeYes bool) error {
 	if becameApp {
 		fmt.Printf("\n'%s' is now a graphical app.\n", name)
 	}
+	// Audio only takes effect for apps, so that is what gets compared.
+	hadAudio := installed.App && installed.Audio
+	hasAudio := pkgToUpdate.App && pkgToUpdate.Audio
+	gainedAudio := hasAudio && !hadAudio
+	if hadAudio && !hasAudio {
+		fmt.Printf("\n'%s' no longer requests audio; dp will stop passing it your speakers and microphone.\n", name)
+	}
 	if argsChanged {
 		fmt.Printf("\nExtra run args for '%s' changed since it was installed.\nCurrently accepted:\n", name)
 		printExtraRunArgsSection(installed.ExtraRunArgs)
@@ -414,12 +429,12 @@ func updateOne(name string, runtime container.Runtime, assumeYes bool) error {
 			fmt.Println("The package no longer requests any; they will be dropped.")
 		}
 	}
-	if argsChanged || becameApp {
+	if argsChanged || becameApp || gainedAudio {
 		var newArgs []models.ExtraRunArg
 		if argsChanged {
 			newArgs = pkgToUpdate.ExtraRunArgs
 		}
-		accepted, err := confirmPackageAccess(runtime, name, "Accept the new access and continue with update?", becameApp, newArgs, assumeYes)
+		accepted, err := confirmPackageAccess(runtime, name, "Accept the new access and continue with update?", becameApp, gainedAudio, newArgs, assumeYes)
 		if err != nil {
 			return err
 		}
@@ -441,7 +456,7 @@ func updateOne(name string, runtime container.Runtime, assumeYes bool) error {
 	printConfigMounts(pkgToUpdate.ConfigMounts)
 	printKeyValueSection("Port mappings", pkgToUpdate.PortMappings)
 	printExtraRunArgsSection(pkgToUpdate.ExtraRunArgs)
-	printAppSection(pkgToUpdate.App)
+	printAppSection(pkgToUpdate.App, pkgToUpdate.Audio)
 
 	if err := store.UpdateCLI(name, pkgToUpdate); err != nil {
 		return fmt.Errorf("failed to update CLI in db: %w", err)

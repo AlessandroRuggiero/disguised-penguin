@@ -24,6 +24,8 @@ type CLI struct {
 	Alias bool
 	// App marks a graphical app: dp passes it the display and the GPU.
 	App bool
+	// Audio gives a graphical app your sound server: speakers and microphone.
+	Audio bool
 }
 
 type RemotePackage struct {
@@ -33,6 +35,7 @@ type RemotePackage struct {
 	PortMappings map[string]string      `json:"portmappings,omitempty"`
 	ExtraRunArgs []ExtraRunArg          `json:"extra_run_args,omitempty"`
 	App          bool                   `json:"app,omitempty"`
+	Audio        bool                   `json:"audio,omitempty"` // only takes effect with App
 }
 
 type ExtraRunArg struct {

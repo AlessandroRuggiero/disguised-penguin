@@ -288,3 +288,33 @@ func TestHasNvidiaCDISpec(t *testing.T) {
 		t.Error("missed the nvidia spec")
 	}
 }
+
+func TestAudioRunArgs(t *testing.T) {
+	h := waylandHost(t)
+
+	// No socket: a warning, no args, and no error, so the app still starts.
+	args, warnings := AudioRunArgs(h)
+	if len(args) != 0 || len(warnings) != 1 {
+		t.Errorf("missing socket: args %v, warnings %v", args, warnings)
+	}
+
+	socket := filepath.Join(h.RuntimeDir, "pulse", "native")
+	if err := os.MkdirAll(filepath.Dir(socket), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(socket, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	args, warnings = AudioRunArgs(h)
+	if len(warnings) != 0 {
+		t.Errorf("unexpected warnings: %v", warnings)
+	}
+	for _, want := range [][]string{
+		{"-v", socket + ":/run/user/1234/pulse/native"},
+		{"-e", "PULSE_SERVER=unix:/run/user/1234/pulse/native"},
+	} {
+		if !hasSeq(args, want...) {
+			t.Errorf("missing %v in %v", want, args)
+		}
+	}
+}

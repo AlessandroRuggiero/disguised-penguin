@@ -85,7 +85,7 @@ dp install <package-name>
 
 This pulls the container image and registers the CLI locally.
 
-If the package is a [graphical app](#graphical-apps) or requests [extra run args](#extra-run-args), `dp` shows the access it needs and asks you to accept it before pulling anything. Use `--yes`/`-y` to skip the prompt.
+If the package is a [graphical app](#graphical-apps) (with or without [audio](#audio)) or requests [extra run args](#extra-run-args), `dp` shows the access it needs and asks you to accept it before pulling anything. Use `--yes`/`-y` to skip the prompt.
 
 ### Container runtime (Docker/Podman)
 
@@ -165,7 +165,7 @@ Updates every installed CLI. Failures for individual CLIs are reported but don't
 
 Add `--variants` to also rebuild the [project variants](#project-variants) of the CLIs that updated, in every project that has one.
 
-If a package's [extra run args](#extra-run-args) changed since you accepted them, or it became a [graphical app](#graphical-apps), `dp` shows what changed and asks again; declining leaves that CLI untouched. `--yes`/`-y` accepts the changes without prompting.
+If a package's [extra run args](#extra-run-args) changed since you accepted them, or it became a [graphical app](#graphical-apps) or started requesting [audio](#audio), `dp` shows what changed and asks again; declining leaves that CLI untouched. `--yes`/`-y` accepts the changes without prompting.
 
 ### Update `dp` itself
 
@@ -527,7 +527,23 @@ The image's entrypoint must run the app as `PUID` (as dp images do), since the r
 
 With rootless Podman, apps also show up in your system monitor as `dp.<cli-name>`, as if run with [`--monitor`](#show-a-cli-in-the-system-monitor). With Docker, rootful Podman, or a host without systemd on cgroup v2, that is skipped quietly.
 
-`dp list` marks graphical apps, and `dp install`/`dp update` ask you to accept the access first, like extra run args.
+#### Audio
+
+An app that plays or records sound (a media player, a video call, voice input) also sets `"audio": true`:
+
+```json
+"player": {
+  "container": "ghcr.io/example/player:main",
+  "app": true,
+  "audio": true
+}
+```
+
+`dp` then binds your PulseAudio socket (`$XDG_RUNTIME_DIR/pulse/native`, which `pipewire-pulse` provides on PipeWire desktops) into the app's runtime dir and sets `PULSE_SERVER`. The image needs the PulseAudio client library (`libpulse0` on Debian, `pulseaudio-libs` on Fedora). If the socket is missing, `dp` warns and starts the app without sound.
+
+The protocol has no per-app permissions, so audio means **speakers and microphone**: the app can record without any further prompt, and can hear and change other apps' streams. That is why it is opt-in rather than part of every app. It only applies to graphical apps; `dp add --app --audio` marks a manually added one.
+
+`dp list` marks graphical apps (and those with audio), and `dp install`/`dp update` ask you to accept the access first, like extra run args. An update that adds audio asks again.
 
 ## Requirements
 - Platforms: Linux (amd64), macOS (amd64/arm64), and Windows (amd64)

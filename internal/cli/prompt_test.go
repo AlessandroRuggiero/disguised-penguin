@@ -56,7 +56,7 @@ func TestConfirmNoInput(t *testing.T) {
 
 func TestConfirmPackageAccessNoArgs(t *testing.T) {
 	// No args means nothing to warn about, so it must not touch stdin.
-	ok, err := confirmPackageAccess(container.RuntimeDocker, "tool", "continue?", false, nil, false)
+	ok, err := confirmPackageAccess(container.RuntimeDocker, "tool", "continue?", false, false, nil, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -67,7 +67,7 @@ func TestConfirmPackageAccessNoArgs(t *testing.T) {
 
 func TestConfirmPackageAccessAssumeYes(t *testing.T) {
 	args := []models.ExtraRunArg{{Args: []string{"--privileged"}, Description: "why"}}
-	ok, err := confirmPackageAccess(container.RuntimeDocker, "tool", "continue?", false, args, true)
+	ok, err := confirmPackageAccess(container.RuntimeDocker, "tool", "continue?", false, false, args, true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -80,7 +80,7 @@ func TestConfirmPackageAccessAssumeYes(t *testing.T) {
 func TestConfirmPackageAccessNoInput(t *testing.T) {
 	withStdin(t, "")
 	args := []models.ExtraRunArg{{Args: []string{"--privileged"}, Description: "why"}}
-	ok, err := confirmPackageAccess(container.RuntimeDocker, "tool", "continue?", false, args, false)
+	ok, err := confirmPackageAccess(container.RuntimeDocker, "tool", "continue?", false, false, args, false)
 	if err == nil {
 		t.Fatal("expected an error when nothing answers the prompt")
 	}
@@ -95,7 +95,7 @@ func TestConfirmPackageAccessNoInput(t *testing.T) {
 // Being an app is access the user must accept, even with no extra args.
 func TestConfirmPackageAccessAppOnly(t *testing.T) {
 	withStdin(t, "n\n")
-	ok, err := confirmPackageAccess(container.RuntimePodman, "tool", "continue?", true, nil, false)
+	ok, err := confirmPackageAccess(container.RuntimePodman, "tool", "continue?", true, false, nil, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -104,8 +104,21 @@ func TestConfirmPackageAccessAppOnly(t *testing.T) {
 	}
 
 	withStdin(t, "")
-	if _, err := confirmPackageAccess(container.RuntimePodman, "tool", "continue?", true, nil, false); err == nil {
+	if _, err := confirmPackageAccess(container.RuntimePodman, "tool", "continue?", true, false, nil, false); err == nil {
 		t.Error("expected an error when nothing answers the prompt")
+	}
+}
+
+// Gaining audio alone (an update to an app that already had the display) must
+// still ask, since it grants the microphone.
+func TestConfirmPackageAccessAudioOnly(t *testing.T) {
+	withStdin(t, "n\n")
+	ok, err := confirmPackageAccess(container.RuntimePodman, "tool", "continue?", false, true, nil, false)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if ok {
+		t.Error("expected audio to be refused")
 	}
 }
 

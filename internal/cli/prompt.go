@@ -64,15 +64,26 @@ func runtimeLabel(runtime container.Runtime) string {
 	return string(runtime)
 }
 
+// Explains what audio access means (see container.AudioRunArgs).
+func printAudioAccess(name string) {
+	fmt.Printf("\nWarning: '%s' requests audio. Every time you run it, dp gives it your sound server:\n\n", name)
+	fmt.Println("  - your speakers, and your MICROPHONE: it can record without any further prompt")
+	fmt.Println("  - the sound other apps play, and their volume controls")
+	fmt.Println()
+}
+
 // Asks the user to accept the access a package needs beyond the default
-// sandbox: being a graphical app, extra run args, or both. Nothing requested
-// means nothing to ask.
-func confirmPackageAccess(runtime container.Runtime, name, question string, app bool, args []models.ExtraRunArg, assumeYes bool) (bool, error) {
-	if !app && len(args) == 0 {
+// sandbox: being a graphical app, audio, extra run args, or any mix. Nothing
+// requested means nothing to ask.
+func confirmPackageAccess(runtime container.Runtime, name, question string, app, audio bool, args []models.ExtraRunArg, assumeYes bool) (bool, error) {
+	if !app && !audio && len(args) == 0 {
 		return true, nil
 	}
 	if app {
 		printAppAccess(name)
+	}
+	if audio {
+		printAudioAccess(name)
 	}
 	if len(args) > 0 {
 		printExtraRunArgs(runtime, name, args)

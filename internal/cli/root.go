@@ -35,8 +35,8 @@ var (
 	updateYesFlag  bool
 )
 
-// --app on add: mark a manually added CLI as a graphical app.
-var addAppFlag bool
+// --app/--audio on add: mark a manually added CLI as a graphical app, with audio.
+var addAppFlag, addAudioFlag bool
 
 // --variants on update: also rebuild the tracked variants of updated CLIs.
 var updateVariantsFlag bool
@@ -378,6 +378,14 @@ var rootCmd = &cobra.Command{
 				fmt.Fprintf(os.Stderr, "Warning: %s\n", w)
 			}
 			runtimeArgs = append(runtimeArgs, appArgs...)
+
+			if cli.Audio {
+				audioArgs, warnings := container.AudioRunArgs(host)
+				for _, w := range warnings {
+					fmt.Fprintf(os.Stderr, "Warning: %s\n", w)
+				}
+				runtimeArgs = append(runtimeArgs, audioArgs...)
+			}
 		}
 
 		// The NVIDIA GPU is opt-in per project, through the variant's "cuda",
@@ -477,6 +485,7 @@ func init() {
 
 	installCmd.Flags().BoolVarP(&installYesFlag, "yes", "y", false, "Accept the package's extra run args without prompting")
 	addCmd.Flags().BoolVar(&addAppFlag, "app", false, "Mark it as a graphical app: dp passes it your Wayland display and GPU")
+	addCmd.Flags().BoolVar(&addAudioFlag, "audio", false, "With --app: also pass it your sound server (speakers and microphone)")
 	updateCmd.Flags().BoolVarP(&updateYesFlag, "yes", "y", false, "Accept changes to the package's extra run args without prompting")
 	updateCmd.Flags().BoolVar(&updateVariantsFlag, "variants", false, "Also rebuild the variants of the updated CLIs, in every project")
 
