@@ -5,6 +5,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"disguised-penguin/internal/container"
+	"disguised-penguin/internal/db"
+	"disguised-penguin/internal/models"
 )
 
 func writeVariants(t *testing.T, content string) string {
@@ -38,7 +43,8 @@ func TestLoadVariants(t *testing.T) {
 			},
 			"opencode": {
 				"build_file": "Dockerfile.opencode",
-				"cuda": true
+				"cuda": true,
+				"audio": true
 			}
 		}
 	}`)
@@ -62,6 +68,9 @@ func TestLoadVariants(t *testing.T) {
 	}
 	if v.CUDA || !got["opencode"].CUDA {
 		t.Errorf("cuda should be off unless set: claude=%v opencode=%v", v.CUDA, got["opencode"].CUDA)
+	}
+	if v.Audio || !got["opencode"].Audio {
+		t.Errorf("audio should be off unless set: claude=%v opencode=%v", v.Audio, got["opencode"].Audio)
 	}
 }
 
@@ -176,5 +185,58 @@ func TestDescribeOSRelease(t *testing.T) {
 		if got := describeOSRelease(c.content); got != c.want {
 			t.Errorf("%s: got %q, want %q", name, got, c.want)
 		}
+	}
+}
+
+// A project's "audio" comes with the repo, so it needs the user's yes, once.
+func TestConfirmVariantAudio(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	testStore, err := db.NewStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev := store
+	store = testStore
+	t.Cleanup(func() { store = prev; testStore.Close() })
+	for name, flags := range map[string][2]bool{"app": {true, false}, "player": {true, true}, "headless": {false, false}} {
+		if err := store.AddCLI(name, "img", flags[0], flags[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := t.TempDir()
+	ask := func(of string, audio bool, stdin string) (bool, error) {
+		withStdin(t, stdin)
+		return confirmVariantAudio(container.RuntimePodman, models.Variant{Of: of, Audio: audio}, dir)
+	}
+
+	// These have nothing to ask, so the empty stdin must not matter.
+	for _, c := range []struct {
+		of    string
+		audio bool
+	}{{"app", false}, {"player", true}, {"headless", true}} {
+		if ok, err := ask(c.of, c.audio, ""); ok || err != nil {
+			t.Errorf("%s: got %v, %v; want no grant and no prompt", c.of, ok, err)
+		}
+	}
+
+	if ok, err := ask("app", true, "n\n"); ok || err != nil {
+		t.Errorf("declined: got %v, %v", ok, err)
+	}
+	if _, err := ask("app", true, ""); err == nil {
+		t.Error("expected an error when nothing answers the prompt")
+	}
+	if ok, err := ask("app", true, "y\n"); !ok || err != nil {
+		t.Errorf("accepted: got %v, %v", ok, err)
+	}
+
+	// Once recorded it isn't asked again.
+	if err := store.RecordVariantBuild("app", projectKey(dir), "img:v", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetVariantAudio("app", projectKey(dir), true); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := ask("app", true, ""); !ok || err != nil {
+		t.Errorf("already accepted: got %v, %v", ok, err)
 	}
 }

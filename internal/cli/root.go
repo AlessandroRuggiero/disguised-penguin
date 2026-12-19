@@ -38,6 +38,9 @@ var (
 // --app/--audio on add: mark a manually added CLI as a graphical app, with audio.
 var addAppFlag, addAudioFlag bool
 
+// --yes on local variant build: accept the audio a project requests.
+var variantBuildYesFlag bool
+
 // --variants on update: also rebuild the tracked variants of updated CLIs.
 var updateVariantsFlag bool
 
@@ -93,6 +96,7 @@ var rootCmd = &cobra.Command{
 		runtimeRequested := containerRuntimeFlag
 		var mpSpecs []string
 		monitor := false
+		audioFlag := false
 		commitFlag := false
 
 		for len(cliArgs) > 0 {
@@ -125,6 +129,9 @@ var rootCmd = &cobra.Command{
 				cliArgs = cliArgs[1:]
 			} else if cliArgs[0] == "--monitor" {
 				monitor = true
+				cliArgs = cliArgs[1:]
+			} else if cliArgs[0] == "--audio" {
+				audioFlag = true
 				cliArgs = cliArgs[1:]
 			} else if cliArgs[0] == "--commit" {
 				commitFlag = true
@@ -174,6 +181,10 @@ var rootCmd = &cobra.Command{
 				suggestion_text = fmt.Sprintf("\nDid you mean one of these?\n  %s", strings.Join(suggestions, "\n  "))
 			}
 			return fmt.Errorf("CLI %s is not installed%s\n", cliName, suggestion_text)
+		}
+
+		if audioFlag && !cli.App {
+			return fmt.Errorf("--audio only applies to graphical apps, and '%s' is not one", cliName)
 		}
 
 		// Check whether there is a local variant
@@ -379,7 +390,19 @@ var rootCmd = &cobra.Command{
 			}
 			runtimeArgs = append(runtimeArgs, appArgs...)
 
-			if cli.Audio {
+			// From the package, this run's --audio, or the project's variant, if
+			// the user accepted that one when building it.
+			audio := cli.Audio || audioFlag
+			if !audio && isVariant && variant.Audio {
+				audio, err = store.VariantAudioAccepted(cliName, projectKey(cwd))
+				if err != nil {
+					return fmt.Errorf("failed to look up audio consent: %w", err)
+				}
+				if !audio {
+					fmt.Fprintf(os.Stderr, "Warning: this project requests audio for '%s' but you haven't accepted it, so it runs without. Accept it with 'dp local variant build %s'\n", cliName, cliName)
+				}
+			}
+			if audio {
 				audioArgs, warnings := container.AudioRunArgs(host)
 				for _, w := range warnings {
 					fmt.Fprintf(os.Stderr, "Warning: %s\n", w)
@@ -509,6 +532,7 @@ func init() {
 	rootCmd.AddCommand(localCmd)
 	localCmd.AddCommand(localVariantCmd)
 	localVariantCmd.AddCommand(localVariantBuildCmd)
+	localVariantBuildCmd.Flags().BoolVarP(&variantBuildYesFlag, "yes", "y", false, "Accept the audio access a variant requests without prompting")
 	localVariantCmd.AddCommand(localVariantExtendCmd)
 	localVariantCmd.AddCommand(localVariantDestroyCmd)
 

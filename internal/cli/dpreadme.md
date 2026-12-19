@@ -8,6 +8,8 @@ once and never overwrites it, so feel free to edit it.
 
 - `variants.json`: the CLIs this project extends, each with its build file.
   Add `"cuda": true` to a variant to give that CLI the NVIDIA GPU with CUDA.
+  Add `"audio": true` to give a graphical app your speakers and microphone; dp
+  asks you to accept it when you build the variant.
 - `build/<cli>.Dockerfile`: the recipe for a variant, starting `FROM` the
   installed CLI's image.
 - `mounts.json` (optional): extra overlays on `/workspace` for every run.

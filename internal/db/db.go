@@ -475,3 +475,19 @@ func (s *Store) RemoveVariant(id int) error {
 	_, err := s.db.Exec(`DELETE FROM variants WHERE id = ?`, id)
 	return err
 }
+
+// VariantAudioAccepted reports whether the user accepted giving this project's
+// variant audio. Kept here rather than in .dp, which comes with the repo.
+func (s *Store) VariantAudioAccepted(cliName, projectDir string) (bool, error) {
+	var accepted bool
+	err := s.db.QueryRow(`SELECT audio_accepted FROM variants WHERE cli_name = ? AND project_dir = ?`, cliName, projectDir).Scan(&accepted)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	return accepted, err
+}
+
+func (s *Store) SetVariantAudio(cliName, projectDir string, accepted bool) error {
+	_, err := s.db.Exec(`UPDATE variants SET audio_accepted = ? WHERE cli_name = ? AND project_dir = ?`, accepted, cliName, projectDir)
+	return err
+}

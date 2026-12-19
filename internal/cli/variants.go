@@ -72,6 +72,7 @@ func loadVariants(dir string) (map[string]models.Variant, error) {
 			BuildFile:   v.BuildFile,
 			LocalMounts: v.LocalMounts,
 			CUDA:        v.CUDA,
+			Audio:       v.Audio,
 		}
 	}
 	return variants, nil
@@ -304,7 +305,14 @@ var localVariantBuildCmd = &cobra.Command{
 			if len(targets) > 1 {
 				fmt.Printf("[%d/%d] Building variant of '%s'...\n", i+1, len(targets), of)
 			}
-			if err := buildVariant(runtime, variants[of], cwd); err != nil {
+			audio, err := confirmVariantAudio(runtime, variants[of], cwd)
+			if err == nil {
+				err = buildVariant(runtime, variants[of], cwd)
+			}
+			if err == nil {
+				err = store.SetVariantAudio(of, projectKey(cwd), audio)
+			}
+			if err != nil {
 				fmt.Fprintf(os.Stderr, "Failed to build variant of '%s': %v\n", of, err)
 				failed = append(failed, of)
 			}
@@ -314,6 +322,32 @@ var localVariantBuildCmd = &cobra.Command{
 		}
 		return nil
 	},
+}
+
+// confirmVariantAudio asks before a project's "audio" takes effect: the file
+// comes with the repo, so it can't grant the microphone by itself. Declining
+// still builds the variant, which then runs without audio.
+func confirmVariantAudio(runtime container.Runtime, variant models.Variant, projectDir string) (bool, error) {
+	if !variant.Audio {
+		return false, nil
+	}
+	cli, err := store.GetCliByName(variant.Of)
+	if err != nil {
+		return false, err
+	}
+	if !cli.App {
+		fmt.Fprintf(os.Stderr, "Warning: ignoring \"audio\" for '%s': it only applies to graphical apps\n", variant.Of)
+		return false, nil
+	}
+	// The package already has it, so there is nothing more to grant.
+	if cli.Audio {
+		return false, nil
+	}
+	accepted, err := store.VariantAudioAccepted(variant.Of, projectKey(projectDir))
+	if err != nil || accepted {
+		return accepted, err
+	}
+	return confirmPackageAccess(runtime, variant.Of, "Give it audio in this project? ('no' builds it without)", false, true, nil, variantBuildYesFlag)
 }
 
 // buildVariant builds one variant, with the project dir as build context.

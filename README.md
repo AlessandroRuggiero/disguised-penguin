@@ -539,9 +539,14 @@ An app that plays or records sound (a media player, a video call, voice input) a
 }
 ```
 
+To give an app audio only where you need it, leave the package alone and use either of these:
+
+- **One run**: `dp --audio <cli-name> [args...]`, with the flag *before* the CLI name.
+- **One project**: `"audio": true` on the app's [variant](#project-variants) in `.dp/variants.json`, next to `build_file`. That file comes with the repo, so it can't grant the microphone by itself: `dp local variant build` asks you first (`--yes` skips the question) and `dp` remembers the answer for that project, outside the repo. Until you accept, the app runs without audio and `dp` says so.
+
 `dp` then binds your PulseAudio socket (`$XDG_RUNTIME_DIR/pulse/native`, which `pipewire-pulse` provides on PipeWire desktops) into the app's runtime dir and sets `PULSE_SERVER`. The image needs the PulseAudio client library (`libpulse0` on Debian, `pulseaudio-libs` on Fedora). If the socket is missing, `dp` warns and starts the app without sound.
 
-The protocol has no per-app permissions, so audio means **speakers and microphone**: the app can record without any further prompt, and can hear and change other apps' streams. That is why it is opt-in rather than part of every app. It only applies to graphical apps; `dp add --app --audio` marks a manually added one.
+The protocol has no per-app permissions, so audio means **speakers and microphone**: the app can record without any further prompt, and can hear and change other apps' streams. That is why it is opt-in rather than part of every app. It only applies to graphical apps (`dp --audio` refuses any other CLI); `dp add --app --audio` marks a manually added one.
 
 `dp list` marks graphical apps (and those with audio), and `dp install`/`dp update` ask you to accept the access first, like extra run args. An update that adds audio asks again.
 

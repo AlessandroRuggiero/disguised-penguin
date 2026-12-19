@@ -166,12 +166,14 @@ type Variant struct {
 	BuildFile   string            `json:"build_file"`
 	LocalMounts map[string]string `json:"local_mounts,omitempty"`
 	CUDA        bool              `json:"cuda,omitempty"`
+	Audio       bool              `json:"audio,omitempty"`
 }
 
 type FileVariant struct {
 	BuildFile   string            `json:"build_file"`
 	LocalMounts map[string]string `json:"local_mounts,omitempty"`
-	CUDA        bool              `json:"cuda,omitempty"` // also give the CLI the NVIDIA GPU, CUDA included
+	CUDA        bool              `json:"cuda,omitempty"`  // also give the CLI the NVIDIA GPU, CUDA included
+	Audio       bool              `json:"audio,omitempty"` // give a graphical app speakers and microphone, once accepted at build
 }
 
 type VariantConfigFile struct {

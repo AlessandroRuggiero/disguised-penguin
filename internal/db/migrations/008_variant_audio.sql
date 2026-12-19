@@ -1,0 +1,1 @@
+ALTER TABLE variants ADD COLUMN audio_accepted INTEGER NOT NULL DEFAULT 0;

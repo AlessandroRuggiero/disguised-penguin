@@ -437,3 +437,35 @@ func TestAudioFlagRoundTrips(t *testing.T) {
 		}
 	}
 }
+
+func TestVariantAudioConsent(t *testing.T) {
+	store := newTestStore(t)
+	t0 := time.Unix(1_700_000_000, 0)
+	check := func(when, project string, want bool) {
+		t.Helper()
+		got, err := store.VariantAudioAccepted("tool", project)
+		if err != nil || got != want {
+			t.Errorf("%s: got %v, %v; want %v", when, got, err, want)
+		}
+	}
+
+	check("untracked", "/proj/a", false)
+	for _, p := range []string{"/proj/a", "/proj/b"} {
+		if err := store.RecordVariantBuild("tool", p, "img", t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("built, never asked", "/proj/a", false)
+	if err := store.SetVariantAudio("tool", "/proj/a", true); err != nil {
+		t.Fatal(err)
+	}
+	// Rebuilds ('dp update --variants') and runs keep the answer.
+	if err := store.RecordVariantBuild("tool", "/proj/a", "img2", t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.TouchVariant("tool", "/proj/a", "img2", t0); err != nil {
+		t.Fatal(err)
+	}
+	check("accepted", "/proj/a", true)
+	check("another project", "/proj/b", false)
+}
