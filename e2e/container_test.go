@@ -17,6 +17,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -85,6 +86,19 @@ func TestContainer_RunsAndExitsZero(t *testing.T) {
 	}
 	if !strings.Contains(out, "hello-from-container") {
 		t.Fatalf("expected container stdout in output; got:\n%s", out)
+	}
+}
+
+func TestContainer_PassesExitCode(t *testing.T) {
+	requireRuntime(t)
+	data := t.TempDir()
+	addBusybox(t, data)
+
+	// dp busy sh -c 'exit 3'
+	out, err := runPTY(t, t.TempDir(), data, "busy", "sh", "-c", "exit 3")
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 3 {
+		t.Fatalf("expected exit 3, got %v\noutput:\n%s", err, out)
 	}
 }
 

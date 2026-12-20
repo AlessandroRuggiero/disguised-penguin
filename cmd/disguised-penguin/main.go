@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -19,6 +20,10 @@ func main() {
 	cli.SetupBindings(store)
 
 	if err := cli.Execute(); err != nil {
+		var toolErr *cli.ToolExitError
+		if errors.As(err, &toolErr) {
+			os.Exit(toolErr.Code)
+		}
 		fmt.Println(err)
 		os.Exit(1)
 	}

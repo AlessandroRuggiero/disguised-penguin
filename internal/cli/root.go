@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -463,10 +464,7 @@ var rootCmd = &cobra.Command{
 		runtimeCmd.Stderr = os.Stderr
 
 		if traps == nil {
-			if err := runtimeCmd.Run(); err != nil {
-				return fmt.Errorf("failed to run container with %s: %w", runtime, err)
-			}
-			return nil
+			return toolError(cmd, runtime, runtimeCmd.Run())
 		}
 
 		// dp has to outlive the container to settle the layers. A terminal's
@@ -491,11 +489,28 @@ var rootCmd = &cobra.Command{
 		// Settled even when the tool failed: what it wrote may still be wanted.
 		settleSession(traps, wtPolicy, tty)
 		traps = nil
-		if runErr != nil {
-			return fmt.Errorf("failed to run container with %s: %w", runtime, runErr)
-		}
-		return nil
+		return toolError(cmd, runtime, runErr)
 	},
+}
+
+// ToolExitError means the tool ran and exited non-zero. It has already reported
+// its own failure, so dp only passes the code on.
+type ToolExitError struct{ Code int }
+
+func (e *ToolExitError) Error() string { return fmt.Sprintf("exit status %d", e.Code) }
+
+// toolError turns the result of running a container into dp's own error.
+func toolError(cmd *cobra.Command, runtime container.Runtime, err error) error {
+	if err == nil {
+		return nil
+	}
+	var exitErr *exec.ExitError
+	// ExitCode is -1 when a signal killed the runtime itself: that one is reported.
+	if errors.As(err, &exitErr) && exitErr.ExitCode() > 0 {
+		cmd.SilenceErrors, cmd.SilenceUsage = true, true
+		return &ToolExitError{Code: exitErr.ExitCode()}
+	}
+	return fmt.Errorf("failed to run container with %s: %w", runtime, err)
 }
 
 func Execute() error {

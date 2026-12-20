@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -314,6 +315,32 @@ func TestRunFlagErrors(t *testing.T) {
 	// dp -w ghost mytool  (errors on the missing workspace before touching a runtime)
 	out, code = run(t, data, "-w", "ghost", "mytool")
 	mustFail(t, "workspace 'ghost' not found", out, code)
+}
+
+// A failing tool's exit code is dp's own, without dp's error or usage on top.
+func TestRunPassesToolExitCode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake runtime is a shell script")
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\necho 'tool: no match' >&2\nexit 3\n"
+	if err := os.WriteFile(filepath.Join(bin, "podman"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	data := t.TempDir()
+
+	out, code := run(t, data, "add", "tool", "img")
+	mustOK(t, "", out, code)
+
+	// dp --runtime podman tool
+	out, code = run(t, data, "--runtime", "podman", "tool")
+	if code != 3 {
+		t.Errorf("exit code = %d, want 3", code)
+	}
+	if out != "tool: no match\n" {
+		t.Errorf("want only the tool's own output, got:\n%s", out)
+	}
 }
 
 func TestEraseDB(t *testing.T) {
