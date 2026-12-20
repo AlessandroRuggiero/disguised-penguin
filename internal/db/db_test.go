@@ -182,6 +182,28 @@ func TestInstallCLIWithoutExtraRunArgsStoresNull(t *testing.T) {
 	}
 }
 
+// Several dp processes starting on a new database must not apply a migration twice.
+func TestConcurrentFirstStart(t *testing.T) {
+	for round := 0; round < 5; round++ {
+		t.Setenv("XDG_DATA_HOME", t.TempDir())
+		errs := make(chan error, 8)
+		for i := 0; i < cap(errs); i++ {
+			go func() {
+				store, err := NewStore()
+				if err == nil {
+					store.Close()
+				}
+				errs <- err
+			}()
+		}
+		for i := 0; i < cap(errs); i++ {
+			if err := <-errs; err != nil {
+				t.Errorf("NewStore: %v", err)
+			}
+		}
+	}
+}
+
 // A database created before 003 must gain the column and read back as empty,
 // not fail every query.
 func TestMigrationAddsExtraRunArgsToExistingDB(t *testing.T) {

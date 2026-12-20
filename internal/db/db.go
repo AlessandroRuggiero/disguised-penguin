@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"disguised-penguin/internal/models"
 	"disguised-penguin/internal/remote"
@@ -81,52 +82,86 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
+type migration struct {
+	version int
+	name    string
+}
+
+// listMigrations returns the embedded migrations in version order.
+func listMigrations() ([]migration, error) {
+	entries, err := migrationFiles.ReadDir("migrations")
+	if err != nil {
+		return nil, fmt.Errorf("failed to read migrations directory: %w", err)
+	}
+
+	var migrations []migration
+	for _, entry := range entries {
+		prefix, _, found := strings.Cut(entry.Name(), "_")
+		if !found {
+			continue
+		}
+		version, err := strconv.Atoi(prefix)
+		if err != nil {
+			return nil, fmt.Errorf("invalid migration file prefix (must be integer): %s", entry.Name())
+		}
+		migrations = append(migrations, migration{version, entry.Name()})
+	}
+	sort.Slice(migrations, func(i, j int) bool {
+		return migrations[i].version < migrations[j].version
+	})
+	return migrations, nil
+}
+
 func (s *Store) RunMigrations() error {
+	migrations, err := listMigrations()
+	if err != nil {
+		return err
+	}
+
 	var currentVersion int
 	if err := s.db.QueryRow("PRAGMA user_version;").Scan(&currentVersion); err != nil {
 		return fmt.Errorf("failed to check current db version: %w", err)
 	}
-
-	entries, err := migrationFiles.ReadDir("migrations")
-	if err != nil {
-		return fmt.Errorf("failed to read migrations directory: %w", err)
+	if len(migrations) == 0 || migrations[len(migrations)-1].version <= currentVersion {
+		return nil
 	}
 
-	// Sort files to ensure strict version ordering
-	sort.Slice(entries, func(i, j int) bool {
-		return entries[i].Name() < entries[j].Name()
-	})
+	// IMMEDIATE takes the write lock up front, so of several dp processes
+	// starting at once only one migrates and the others wait for it. It needs
+	// a single connection, since database/sql's own Begin can't ask for it.
+	ctx := context.Background()
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to open DB connection: %w", err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return fmt.Errorf("failed to lock db for migration: %w", err)
+	}
+	defer conn.ExecContext(ctx, "ROLLBACK") // does nothing after the COMMIT
 
-	for _, entry := range entries {
-		name := entry.Name()
-		parts := strings.Split(name, "_")
-		if len(parts) < 2 {
+	// Read again: another process may have migrated while this one waited.
+	if err := conn.QueryRowContext(ctx, "PRAGMA user_version;").Scan(&currentVersion); err != nil {
+		return fmt.Errorf("failed to check current db version: %w", err)
+	}
+	for _, m := range migrations {
+		if m.version <= currentVersion {
 			continue
 		}
-
-		migVersion, err := strconv.Atoi(parts[0])
+		content, err := migrationFiles.ReadFile(path.Join("migrations", m.name))
 		if err != nil {
-			return fmt.Errorf("invalid migration file prefix (must be integer): %s", name)
+			return fmt.Errorf("failed to read migration %s: %w", m.name, err)
 		}
-
-		if migVersion > currentVersion {
-			content, err := migrationFiles.ReadFile(path.Join("migrations", name))
-			if err != nil {
-				return fmt.Errorf("failed to read migration %s: %w", name, err)
-			}
-
-			// Execute migration
-			if _, err := s.db.Exec(string(content)); err != nil {
-				return fmt.Errorf("failed to apply migration %s: %w", name, err)
-			}
-
-			// Update user_version
-			if _, err := s.db.Exec(fmt.Sprintf("PRAGMA user_version = %d;", migVersion)); err != nil {
-				return fmt.Errorf("failed to update db version after migration %s: %w", name, err)
-			}
+		if _, err := conn.ExecContext(ctx, string(content)); err != nil {
+			return fmt.Errorf("failed to apply migration %s: %w", m.name, err)
+		}
+		if _, err := conn.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d;", m.version)); err != nil {
+			return fmt.Errorf("failed to update db version after migration %s: %w", m.name, err)
 		}
 	}
-
+	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
+		return fmt.Errorf("failed to commit migrations: %w", err)
+	}
 	return nil
 }
 
