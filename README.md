@@ -553,7 +553,7 @@ The protocol has no per-app permissions, so audio means **speakers and microphon
 ## Requirements
 - Platforms: Linux (amd64), macOS (amd64/arm64), and Windows (amd64)
 - To run `dp` (release binary): Docker or Podman (available in `PATH`), on macOS/Windows, Docker Desktop or Podman Desktop/`podman machine`
-- To build from source: Go 1.25+
+- To build from source: Go 1.26+
 
 ## License
 
